@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EmailTriageEnv — OpenEnv Hackathon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Syne:wght@400;600;800&display=swap" rel="stylesheet" />
+<style>
+  /* ── Design tokens ──────────────────────────────────────────────────── */
+  :root {
+    --bg:        #0a0c10;
+    --surface:   #111419;
+    --border:    #1e2330;
+    --muted:     #2a3040;
+    --text:      #e8eaf0;
+    --dim:       #8899aa;
+    --urgent:    #ff4757;
+    --urgent-bg: #1a0a0c;
+    --normal:    #ffd060;
+    --normal-bg: #17130a;
+    --low:       #3ecf8e;
+    --low-bg:    #071510;
+    --accent:    #5b8df6;
+    --mono:      'IBM Plex Mono', monospace;
+    --display:   'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ─────────────────────────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .logo {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .logo span { color: var(--accent); }
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+  .badge-openenv { background: var(--accent); color: #fff; }
+  .badge-task    { background: var(--muted); color: var(--dim); margin-left: 6px; }
+
+  /* ── Layout ─────────────────────────────────────────────────────────── */
+  .app {
+    display: grid;
+    grid-template-columns: 280px 1fr 320px;
+    grid-template-rows: auto 1fr;
+    flex: 1;
+    overflow: hidden;
+    height: calc(100vh - 53px);
+  }
+
+  /* ── Sidebar ─────────────────────────────────────────────────────────── */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+  }
+  .sidebar-section {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 12px;
+  }
+
+  /* Task selector */
+  .task-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 12px;
+    width: 100%;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .task-btn:hover  { border-color: var(--accent); background: #0d1020; }
+  .task-btn.active { border-color: var(--accent); background: #0d1020; }
+  .task-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  }
+  .dot-easy   { background: var(--low); }
+  .dot-medium { background: var(--normal); }
+  .dot-hard   { background: var(--urgent); }
+
+  /* Stats panel */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+  }
+  .stat-value {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 3px;
+  }
+  .stat-label { font-size: 10px; color: var(--dim); letter-spacing: 0.5px; }
+
+  /* Priority buckets */
+  .bucket {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    border: 1px solid;
+  }
+  .bucket-urgent { background: var(--urgent-bg); border-color: var(--urgent); color: var(--urgent); }
+  .bucket-normal { background: var(--normal-bg); border-color: var(--normal); color: var(--normal); }
+  .bucket-low    { background: var(--low-bg);    border-color: var(--low);    color: var(--low);    }
+  .bucket-count  { font-weight: 600; font-size: 14px; }
+
+  /* Run button */
+  .run-btn {
+    margin: 16px;
+    padding: 12px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    letter-spacing: 0.5px;
+  }
+  .run-btn:hover    { opacity: 0.85; }
+  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Main email list ─────────────────────────────────────────────────── */
+  .main {
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px 8px;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 1;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-title {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .section-count {
+    background: var(--muted);
+    color: var(--dim);
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+
+  .email-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 13px 20px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+    cursor: default;
+    animation: fadeIn 0.3s ease;
+  }
+  .email-row:hover { background: var(--surface); }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0);   }
+  }
+
+  .priority-pip {
+    width: 4px;
+    flex-shrink: 0;
+    height: 40px;
+    border-radius: 2px;
+    margin-top: 2px;
+  }
+  .pip-urgent { background: var(--urgent); }
+  .pip-normal { background: var(--normal); }
+  .pip-low    { background: var(--low);    }
+  .pip-pending{ background: var(--muted);  }
+
+  .email-meta { flex: 1; min-width: 0; }
+  .email-subject {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .email-from  { font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .email-body  {
+    font-size: 11px;
+    color: var(--dim);
+    margin-top: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 420px;
+  }
+  .email-time  { font-size: 10px; color: var(--dim); flex-shrink: 0; padding-top: 2px; }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    margin-left: 8px;
+  }
+  .tag-urgent { background: var(--urgent-bg); color: var(--urgent); border: 1px solid var(--urgent); }
+  .tag-normal { background: var(--normal-bg); color: var(--normal); border: 1px solid var(--normal); }
+  .tag-low    { background: var(--low-bg);    color: var(--low);    border: 1px solid var(--low);    }
+  .tag-pending{ background: var(--muted);     color: var(--dim);    border: 1px solid var(--border); }
+
+  .reward-badge {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    margin-left: 6px;
+  }
+  .reward-high { background: #0d2e1e; color: var(--low);    }
+  .reward-mid  { background: #2a2000; color: var(--normal); }
+  .reward-low  { background: #2a0a0a; color: var(--urgent); }
+
+  /* ── Right panel: current email + action ─────────────────────────────── */
+  .panel {
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .current-email {
+    padding: 18px;
+    flex: 1;
+  }
+  .current-label { font-size: 10px; color: var(--dim); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+  .current-subject {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 16px;
+    line-height: 1.3;
+    margin-bottom: 8px;
+  }
+  .current-from { font-size: 11px; color: var(--dim); margin-bottom: 14px; }
+  .current-body {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text);
+    margin-bottom: 20px;
+  }
+
+  /* Triage action buttons */
+  .action-label { font-size: 10px; color: var(--dim); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 10px; }
+  .action-grid  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .action-btn {
+    padding: 12px 8px;
+    border-radius: 8px;
+    border: 2px solid;
+    background: transparent;
+    cursor: pointer;
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 12px;
+    transition: background 0.15s, transform 0.1s;
+    text-align: center;
+  }
+  .action-btn:hover { transform: translateY(-1px); }
+  .action-btn.active-urgent { background: var(--urgent-bg) !important; }
+  .action-btn.active-normal { background: var(--normal-bg) !important; }
+  .action-btn.active-low    { background: var(--low-bg)    !important; }
+  .btn-urgent { border-color: var(--urgent); color: var(--urgent); }
+  .btn-urgent:hover { background: var(--urgent-bg); }
+  .btn-normal { border-color: var(--normal); color: var(--normal); }
+  .btn-normal:hover { background: var(--normal-bg); }
+  .btn-low    { border-color: var(--low);    color: var(--low);    }
+  .btn-low:hover { background: var(--low-bg); }
+
+  .submit-btn {
+    width: 100%;
+    padding: 13px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .submit-btn:hover    { opacity: 0.85; }
+  .submit-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Grade card */
+  .grade-card {
+    margin: 18px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+  }
+  .grade-score {
+    font-family: var(--display);
+    font-size: 52px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .grade-pass  { color: var(--low); }
+  .grade-fail  { color: var(--urgent); }
+  .grade-label { font-size: 11px; color: var(--dim); }
+  .grade-reason { font-size: 11px; color: var(--dim); margin-top: 10px; line-height: 1.5; }
+
+  /* Empty state */
+  .empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--dim);
+    font-size: 12px;
+    line-height: 2;
+  }
+  .empty h3 { font-family: var(--display); font-size: 14px; color: var(--text); margin-bottom: 8px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar       { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 2px; }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--text);
+    z-index: 999;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+    max-width: 280px;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- ── Header ────────────────────────────────────────────────────────────── -->
+<header>
+  <div class="logo">Email<span>Triage</span>Env</div>
+  <div>
+    <span class="badge badge-openenv">OpenEnv</span>
+    <span class="badge badge-task" id="task-badge">medium_triage</span>
+  </div>
+</header>
+
+<!-- ── Main layout ───────────────────────────────────────────────────────── -->
+<div class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Select Task</div>
+      <button class="task-btn" data-task="easy_triage">
+        <div class="task-dot dot-easy"></div>
+        <div>
+          <div>easy_triage</div>
+          <div style="font-size:10px;color:var(--dim)">5 emails · threshold 0.80</div>
+        </div>
+      </button>
+      <button class="task-btn active" data-task="medium_triage">
+        <div class="task-dot dot-medium"></div>
+        <div>
+          <div>medium_triage</div>
+          <div style="font-size:10px;color:var(--dim)">10 emails · threshold 0.70</div>
+        </div>
+      </button>
+      <button class="task-btn" data-task="hard_triage">
+        <div class="task-dot dot-hard"></div>
+        <div>
+          <div>hard_triage</div>
+          <div style="font-size:10px;color:var(--dim)">20 emails · threshold 0.65</div>
+        </div>
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Session Stats</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-value" id="stat-processed">—</div>
+          <div class="stat-label">Processed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-total">—</div>
+          <div class="stat-label">Total</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-accuracy">—</div>
+          <div class="stat-label">Accuracy</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-reward">—</div>
+          <div class="stat-label">Avg Reward</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Priority Buckets</div>
+      <div class="bucket bucket-urgent">
+        <span>⚡ Urgent</span>
+        <span class="bucket-count" id="count-urgent">0</span>
+      </div>
+      <div class="bucket bucket-normal">
+        <span>📋 Normal</span>
+        <span class="bucket-count" id="count-normal">0</span>
+      </div>
+      <div class="bucket bucket-low">
+        <span>🌿 Low</span>
+        <span class="bucket-count" id="count-low">0</span>
+      </div>
+    </div>
+
+    <button class="run-btn" id="start-btn" onclick="startSession()">▶ Start Session</button>
+  </aside>
+
+  <!-- Email list -->
+  <main class="main" id="email-list">
+    <div class="empty">
+      <h3>No session active</h3>
+      Select a task and click <strong>Start Session</strong> to begin.
+    </div>
+  </main>
+
+  <!-- Action panel -->
+  <aside class="panel" id="action-panel">
+    <div class="panel-header">Current Email</div>
+    <div class="current-email" id="current-email-content">
+      <div class="empty" style="padding:20px 0">
+        <h3>Waiting for session</h3>
+        Start a session to see emails here.
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── State ───────────────────────────────────────────────────────────────────
+let currentTask   = 'medium_triage';
+let currentObs    = null;
+let selectedPrio  = null;
+let sessionActive = false;
+let graded        = false;
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+
+function toast(msg, color = 'var(--text)') {
+  const el = $('toast');
+  el.textContent = msg;
+  el.style.borderColor = color;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+function fmtTime(iso) {
+  try {
+    return new Date(iso).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  } catch { return ''; }
+}
+
+function rewardClass(r) {
+  if (r >= 0.9) return 'reward-high';
+  if (r >= 0.5) return 'reward-mid';
+  return 'reward-low';
+}
+
+function tagHtml(priority) {
+  const map = {urgent:'tag-urgent', normal:'tag-normal', low:'tag-low', pending:'tag-pending'};
+  const cls = map[priority] || 'tag-pending';
+  return `<span class="tag ${cls}">${priority}</span>`;
+}
+
+// ── Task selector ────────────────────────────────────────────────────────────
+document.querySelectorAll('.task-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.task-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTask = btn.dataset.task;
+    $('task-badge').textContent = currentTask;
+  });
+});
+
+// ── API calls ────────────────────────────────────────────────────────────────
+async function api(method, path, body) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({detail: res.statusText}));
+    throw new Error(err.detail || res.statusText);
+  }
+  return res.json();
+}
+
+// ── Start session ─────────────────────────────────────────────────────────────
+async function startSession() {
+  try {
+    $('start-btn').disabled = true;
+    graded = false;
+    selectedPrio = null;
+    sessionActive = true;
+
+    const data = await api('POST', '/reset', {task_id: currentTask, seed: 42});
+    currentObs = data.observation;
+
+    await refreshInbox();
+    renderCurrentEmail();
+    toast('Session started ✓', 'var(--low)');
+  } catch (e) {
+    toast('Error: ' + e.message, 'var(--urgent)');
+  } finally {
+    $('start-btn').disabled = false;
+  }
+}
+
+// ── Select priority ───────────────────────────────────────────────────────────
+function selectPriority(prio) {
+  selectedPrio = prio;
+  document.querySelectorAll('.action-btn').forEach(b => {
+    b.classList.remove('active-urgent','active-normal','active-low');
+  });
+  const btn = document.querySelector(`.btn-${prio}`);
+  if (btn) btn.classList.add(`active-${prio}`);
+  $('submit-action').disabled = false;
+}
+
+// ── Submit action ─────────────────────────────────────────────────────────────
+async function submitAction() {
+  if (!currentObs || !selectedPrio) return;
+  try {
+    $('submit-action').disabled = true;
+    const data = await api('POST', '/step', {
+      email_id: currentObs.email_id,
+      priority: selectedPrio,
+      mark_processed: true
+    });
+
+    const reward = data.reward;
+    const info   = data.info;
+    toast(
+      `${info.true_priority === selectedPrio ? '✓ Correct' : '✗ Wrong'} — true: ${info.true_priority} | reward: ${reward.toFixed(2)}`,
+      info.true_priority === selectedPrio ? 'var(--low)' : 'var(--urgent)'
+    );
+
+    currentObs   = data.observation;
+    selectedPrio = null;
+
+    if (data.done) {
+      await refreshInbox();
+      await showGrade();
+    } else {
+      await refreshInbox();
+      renderCurrentEmail();
+    }
+  } catch (e) {
+    toast('Error: ' + e.message, 'var(--urgent)');
+    $('submit-action').disabled = false;
+  }
+}
+
+// ── Render inbox ─────────────────────────────────────────────────────────────
+async function refreshInbox() {
+  try {
+    const data = await api('GET', '/inbox');
+    renderInbox(data);
+    updateStats(data.stats);
+    updateBuckets(data.triaged);
+  } catch (e) { /* ignore during init */ }
+}
+
+function renderInbox(data) {
+  const el = $('email-list');
+  el.innerHTML = '';
+
+  // Urgent section
+  const urgent = data.triaged.filter(e => e.predicted_priority === 'urgent');
+  const normal = data.triaged.filter(e => e.predicted_priority === 'normal');
+  const low    = data.triaged.filter(e => e.predicted_priority === 'low');
+  const pending = data.pending;
+
+  if (pending.length > 0) {
+    el.appendChild(sectionHeader('PENDING', pending.length, 'var(--dim)'));
+    pending.forEach(e => el.appendChild(emailRow(e, 'pending')));
+  }
+  if (urgent.length > 0) {
+    el.appendChild(sectionHeader('⚡ URGENT', urgent.length, 'var(--urgent)'));
+    urgent.forEach(e => el.appendChild(emailRow(e, 'urgent')));
+  }
+  if (normal.length > 0) {
+    el.appendChild(sectionHeader('📋 NORMAL', normal.length, 'var(--normal)'));
+    normal.forEach(e => el.appendChild(emailRow(e, 'normal')));
+  }
+  if (low.length > 0) {
+    el.appendChild(sectionHeader('🌿 LOW', low.length, 'var(--low)'));
+    low.forEach(e => el.appendChild(emailRow(e, 'low')));
+  }
+
+  if (urgent.length + normal.length + low.length + pending.length === 0) {
+    el.innerHTML = `<div class="empty"><h3>No session active</h3>Select a task and click Start Session.</div>`;
+  }
+}
+
+function sectionHeader(title, count, color) {
+  const div = document.createElement('div');
+  div.className = 'section-header';
+  div.innerHTML = `
+    <span class="section-title" style="color:${color}">${title}</span>
+    <span class="section-count">${count}</span>
+  `;
+  return div;
+}
+
+function emailRow(email, priority) {
+  const div = document.createElement('div');
+  div.className = 'email-row';
+  const subject = email.subject || email.subject || '(no subject)';
+  const sender  = email.sender  || '';
+  const body    = email.body    || '';
+  const ts      = fmtTime(email.timestamp);
+
+  let rewardHtml = '';
+  if (email.reward !== undefined) {
+    rewardHtml = `<span class="reward-badge ${rewardClass(email.reward)}">${email.reward.toFixed(2)}</span>`;
+  }
+
+  let correctHtml = '';
+  if (email.correct !== undefined) {
+    correctHtml = email.correct
+      ? `<span style="color:var(--low);font-size:10px;margin-left:4px">✓</span>`
+      : `<span style="color:var(--urgent);font-size:10px;margin-left:4px">✗ true:${email.true_priority}</span>`;
+  }
+
+  div.innerHTML = `
+    <div class="priority-pip pip-${priority}"></div>
+    <div class="email-meta">
+      <div class="email-subject">
+        ${subject}
+        ${tagHtml(priority)}
+        ${rewardHtml}
+        ${correctHtml}
+      </div>
+      <div class="email-from">${sender}</div>
+      <div class="email-body">${body}</div>
+    </div>
+    <div class="email-time">${ts}</div>
+  `;
+  return div;
+}
+
+function updateStats(stats) {
+  $('stat-processed').textContent = stats.processed ?? '—';
+  $('stat-total').textContent     = stats.total     ?? '—';
+  $('stat-accuracy').textContent  = stats.accuracy  !== undefined ? (stats.accuracy * 100).toFixed(0) + '%' : '—';
+  $('stat-reward').textContent    = stats.mean_reward !== undefined ? stats.mean_reward.toFixed(2) : '—';
+}
+
+function updateBuckets(triaged) {
+  $('count-urgent').textContent = triaged.filter(e => e.predicted_priority === 'urgent').length;
+  $('count-normal').textContent = triaged.filter(e => e.predicted_priority === 'normal').length;
+  $('count-low').textContent    = triaged.filter(e => e.predicted_priority === 'low').length;
+}
+
+// ── Current email panel ────────────────────────────────────────────────────────
+function renderCurrentEmail() {
+  const el = $('current-email-content');
+  if (!currentObs) {
+    el.innerHTML = `<div class="empty" style="padding:20px 0"><h3>All done!</h3>Click Grade to see your score.</div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="current-label">Email ${currentObs.inbox_size - currentObs.current_priority_queue.length + 1} of ${currentObs.inbox_size}</div>
+    <div class="current-subject">${currentObs.subject}</div>
+    <div class="current-from">From: ${currentObs.sender} · ${fmtTime(currentObs.timestamp)}</div>
+    <div class="current-body">${currentObs.body}</div>
+
+    <div class="action-label">Assign Priority</div>
+    <div class="action-grid">
+      <button class="action-btn btn-urgent" onclick="selectPriority('urgent')">⚡<br>Urgent</button>
+      <button class="action-btn btn-normal" onclick="selectPriority('normal')">📋<br>Normal</button>
+      <button class="action-btn btn-low"    onclick="selectPriority('low')">🌿<br>Low</button>
+    </div>
+    <button class="submit-btn" id="submit-action" onclick="submitAction()" disabled>
+      Submit Triage →
+    </button>
+
+    <div style="margin-top:12px;font-size:10px;color:var(--dim);text-align:center">
+      ${currentObs.processed_count} processed · ${currentObs.inbox_size - currentObs.processed_count} remaining
+    </div>
+  `;
+}
+
+// ── Grade ──────────────────────────────────────────────────────────────────────
+async function showGrade() {
+  if (graded) return;
+  graded = true;
+  try {
+    const data = await api('GET', '/grade');
+    const el = $('current-email-content');
+    const passed = data.passed;
+    el.innerHTML = `
+      <div class="grade-card">
+        <div class="grade-score ${passed ? 'grade-pass' : 'grade-fail'}">${(data.score * 100).toFixed(0)}</div>
+        <div class="grade-label">/ 100 · ${passed ? '✅ PASSED' : '❌ FAILED'}</div>
+        <div class="grade-reason">${data.reason}</div>
+      </div>
+      <div style="padding:0 18px">
+        <button class="run-btn" style="width:100%;margin:0" onclick="startSession()">↺ Restart</button>
+      </div>
+    `;
+    toast(passed ? '🎉 Episode passed!' : '❌ Episode failed. Try again.', passed ? 'var(--low)' : 'var(--urgent)');
+  } catch (e) {
+    toast('Grading error: ' + e.message, 'var(--urgent)');
+  }
+}
+</script>
+</body>
+</html>

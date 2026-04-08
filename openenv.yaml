@@ -1,0 +1,53 @@
+name: emailtriageenv
+version: "1.0.0"
+description: >
+  A real-world email triage environment where an AI agent learns to classify,
+  prioritize, and process emails. The agent must correctly route messages into
+  Urgent / Normal / Low-Priority buckets and mark them processed.
+author: emailtriageenv-hackathon
+tags: [openenv, email, triage, nlp, classification]
+
+observation_space:
+  type: object
+  fields:
+    - name: email_id
+      type: string
+    - name: subject
+      type: string
+    - name: sender
+      type: string
+    - name: body
+      type: string
+    - name: timestamp
+      type: string
+    - name: inbox_size
+      type: integer
+    - name: processed_count
+      type: integer
+    - name: current_priority_queue
+      type: list[string]   # ["urgent","normal","low"]
+
+action_space:
+  type: object
+  fields:
+    - name: email_id
+      type: string
+    - name: priority
+      type: string        # one of: urgent | normal | low
+    - name: mark_processed
+      type: boolean
+
+reward_range: [0.0, 1.0]
+
+tasks:
+  - id: easy_triage
+    difficulty: easy
+    description: Classify 5 clearly-labelled emails into the correct priority bucket.
+  - id: medium_triage
+    difficulty: medium
+    description: Classify 10 mixed emails, some with ambiguous subject lines.
+  - id: hard_triage
+    difficulty: hard
+    description: >
+      Classify 20 emails under time pressure; partial credit for correct
+      priority even if processing order is suboptimal.
