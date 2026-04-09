@@ -28,7 +28,7 @@ from typing import Optional
 from email_env import EmailTriageEnv, EmailAction
 from graders import grade
 class ResetRequest(BaseModel):
-    task_id: str
+    task_id: str = "easy_triage"
     seed: int | None = None
 
 app = FastAPI(title="EmailTriageEnv", version="1.0.0")
@@ -81,7 +81,7 @@ async def root():
     return HTMLResponse(html_path.read_text())
 
 
-@app.post("/reset")
+@app.post("/openenv/reset")
 async def reset(req: ResetRequest):
     """Initialise (or restart) the environment for the given task."""
     global _env, _task_id
