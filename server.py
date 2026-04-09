@@ -25,10 +25,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
 
-from env.email_env import EmailTriageEnv, EmailAction
-from tasks.graders import grade
+from email_env import EmailTriageEnv, EmailAction
+from graders import grade
+class ResetRequest(BaseModel):
+    task_id: str
+    seed: int | None = None
 
 app = FastAPI(title="EmailTriageEnv", version="1.0.0")
+@app.get("/", response_class=HTMLResponse)
+def serve_frontend():
+    return FileResponse("index.html")
 
 # Allow browser requests from any origin during development
 app.add_middleware(
