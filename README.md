@@ -151,3 +151,7 @@ emailtriageenv/
 - **Corpus**: 20 hand-crafted emails across three priority tiers. Extend `_EMAIL_CORPUS` in `email_env.py` for richer variety.
 - **Partial credit**: adjacent priorities earn 0.5 reward — this mirrors real-world ambiguity.
 - **Deterministic**: `seed=42` always produces the same episode order for reproducibility.
+- ## Live Demo
+
+Hugging Face Space:
+https://huggingface.co/spaces/Nancy958/EMAILTRIAGE_ENV
